@@ -1,19 +1,15 @@
 @import "tailwindcss";
 
-:root {
-  --background: #f8f6f0;
-  --foreground: #333333;
+@theme inline {
+  --color-oliva: #5b5e3a;
+  --color-oliva-escuro: #45472a;
+  --color-dourado: #b8955a;
+  --color-creme: #f5efe4;
+  --color-bege: #ebe1d1;
+  --color-texto: #3d3a32;
 
-  --olive: #66705a;
-  --olive-dark: #515943;
-  --gold: #c8a96b;
-  --off-white: #f8f6f0;
-  --text-primary: #333333;
-  --text-secondary: #555555;
-}
-
-* {
-  box-sizing: border-box;
+  --font-script: var(--font-great-vibes);
+  --font-serif: var(--font-cormorant);
 }
 
 html {
@@ -22,18 +18,8 @@ html {
 
 body {
   margin: 0;
-  background: var(--background);
-  color: var(--foreground);
-  font-family: var(--font-poppins), Arial, sans-serif;
-}
-
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  font-family: var(--font-playfair), Georgia, serif;
+  font-family: var(--font-cormorant), Georgia, serif;
+  font-size: 1.1rem;
 }
 
 button,

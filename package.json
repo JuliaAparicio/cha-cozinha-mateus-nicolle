@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "importar:convidados": "node --env-file=.env.local scripts/importar-convidados.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint"
