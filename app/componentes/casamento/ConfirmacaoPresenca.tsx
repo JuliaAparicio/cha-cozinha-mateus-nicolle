@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import Divisor from "./Divisor";
 
@@ -8,6 +8,7 @@ type Status = "pendente" | "confirmado" | "ausente";
 type Resposta = "confirmado" | "ausente";
 type Membro = { id: string; nome: string; status: Status };
 type Convite = { id: string; membros: Membro[] };
+type Sugestao = { conviteId: string; nome: string };
 
 function juntarNomes(nomes: string[]) {
   if (nomes.length <= 1) return nomes[0] ?? "";
@@ -36,6 +37,62 @@ export default function ConfirmacaoPresenca() {
   const [concluido, setConcluido] = useState<Membro[] | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState("");
+  const [sugestoes, setSugestoes] = useState<Sugestao[]>([]);
+  const [semSugestao, setSemSugestao] = useState(false);
+  const espera = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const ultimaBusca = useRef(0);
+
+  // Enquanto digita: espera a pessoa parar 250ms e busca sugestões
+  function aoDigitar(valor: string) {
+    setNome(valor);
+    setErro("");
+    if (espera.current) clearTimeout(espera.current);
+
+    const letras = valor.normalize("NFD").replace(/[^a-zA-Z]/g, "");
+    if (letras.length < 3) {
+      setSugestoes([]);
+      setSemSugestao(false);
+      return;
+    }
+
+    espera.current = setTimeout(async () => {
+      const numero = ++ultimaBusca.current;
+      try {
+        const { dados } = await enviar("/api/convite/sugestoes", { termo: valor });
+        if (numero !== ultimaBusca.current) return; // chegou uma resposta mais nova
+        const lista: Sugestao[] = dados.sugestoes ?? [];
+        setSugestoes(lista);
+        setSemSugestao(lista.length === 0);
+      } catch {
+        // sem sugestões: a pessoa ainda pode usar o botão de buscar
+      }
+    }, 250);
+  }
+
+  async function abrirSugestao(sugestao: Sugestao) {
+    if (espera.current) clearTimeout(espera.current);
+    ultimaBusca.current++;
+    setNome(sugestao.nome);
+    setSugestoes([]);
+    setSemSugestao(false);
+    setErro("");
+    setCarregando(true);
+
+    try {
+      const { ok, dados } = await enviar("/api/convite/buscar", {
+        conviteId: sugestao.conviteId,
+      });
+      if (!ok) {
+        setErro(dados.erro ?? "Não foi possível abrir o convite.");
+        return;
+      }
+      escolherConvite(dados.convites[0]);
+    } catch {
+      setErro("Sem conexão. Verifique sua internet e tente novamente.");
+    } finally {
+      setCarregando(false);
+    }
+  }
 
   function escolherConvite(escolhido: Convite) {
     setConvite(escolhido);
@@ -53,6 +110,8 @@ export default function ConfirmacaoPresenca() {
 
   function recomecar() {
     setNome("");
+    setSugestoes([]);
+    setSemSugestao(false);
     setConvites(null);
     setConvite(null);
     setRespostas({});
@@ -64,6 +123,10 @@ export default function ConfirmacaoPresenca() {
     evento.preventDefault();
     if (carregando) return;
 
+    if (espera.current) clearTimeout(espera.current);
+    ultimaBusca.current++;
+    setSugestoes([]);
+    setSemSugestao(false);
     setErro("");
     setConvites(null);
     setConvite(null);
@@ -135,19 +198,47 @@ export default function ConfirmacaoPresenca() {
         {/* ---------- Busca ---------- */}
         {!convite && (
           <form onSubmit={buscar} className="mt-8 flex flex-col gap-3">
-            <div className="flex items-center gap-3 rounded-full border border-bege bg-white/80 px-5 py-3 shadow-sm focus-within:border-dourado">
-              <span aria-hidden className="text-texto/50">
-                ⌕
-              </span>
-              <input
-                type="text"
-                value={nome}
-                onChange={(e) => setNome(e.target.value)}
-                placeholder="Digite seu nome e sobrenome..."
-                autoComplete="name"
-                className="w-full bg-transparent text-lg outline-none placeholder:text-texto/40"
-              />
+            <div className="relative">
+              <div className="flex items-center gap-3 rounded-full border border-bege bg-white/80 px-5 py-3 shadow-sm focus-within:border-dourado">
+                <span aria-hidden className="text-texto/50">
+                  ⌕
+                </span>
+                <input
+                  type="text"
+                  value={nome}
+                  onChange={(e) => aoDigitar(e.target.value)}
+                  placeholder="Comece a digitar seu nome..."
+                  autoComplete="off"
+                  aria-autocomplete="list"
+                  className="w-full bg-transparent text-lg outline-none placeholder:text-texto/40"
+                />
+              </div>
+
+              {sugestoes.length > 0 && (
+                <ul
+                  role="listbox"
+                  className="absolute inset-x-0 top-full z-20 mt-2 overflow-hidden rounded-2xl border border-bege bg-white text-left shadow-lg"
+                >
+                  {sugestoes.map((s) => (
+                    <li key={`${s.conviteId}-${s.nome}`} role="option" aria-selected={false}>
+                      <button
+                        type="button"
+                        onClick={() => abrirSugestao(s)}
+                        className="w-full border-b border-bege/60 px-5 py-3 text-left text-lg last:border-0 hover:bg-creme"
+                      >
+                        {s.nome}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
+
+            {semSugestao && (
+              <p className="text-sm text-texto/60">
+                Nenhum nome encontrado. Confira a digitação ou digite o nome completo.
+              </p>
+            )}
             <button
               type="submit"
               disabled={carregando || nome.trim().length < 3}

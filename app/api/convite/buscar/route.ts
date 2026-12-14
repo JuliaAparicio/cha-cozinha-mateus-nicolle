@@ -21,6 +21,20 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   try {
     const corpo = await request.json().catch(() => null);
+
+    // Veio de uma sugestão clicada: busca direto pelo convite
+    if (typeof corpo?.conviteId === "string") {
+      if (!/^convite-\d+$/.test(corpo.conviteId)) {
+        return NextResponse.json({ erro: "Convite inválido." }, { status: 400 });
+      }
+      const doc = await obterDb().collection(COLECAO_CONVITES).doc(corpo.conviteId).get();
+      if (!doc.exists) {
+        return NextResponse.json({ erro: "Convite não encontrado." }, { status: 404 });
+      }
+      const convite: Convite = { id: doc.id, membros: (doc.data()?.membros ?? []) as Membro[] };
+      return NextResponse.json({ convites: [convite] });
+    }
+
     const nome = typeof corpo?.nome === "string" ? corpo.nome : "";
     const busca = palavras(nome.slice(0, 100));
 
